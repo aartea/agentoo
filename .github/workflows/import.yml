@@ -1,0 +1,34 @@
+name: Import Agentoo RC1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.repository == 'aartea/agentoo'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify bundle and publish source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'fbb1fba8c92572846250744704e709b6fde3883bd1653367ae2d1e57ee89a2bf  agentoo.bundle' | sha256sum -c -
+          tag=v0.1.0-rc.1
+          git fetch ./agentoo.bundle refs/heads/main:refs/heads/imported refs/tags/$tag:refs/tags/$tag
+          test "$(git rev-parse imported)" = 32abbd73bdeda4939dc9d0c5ef42c75d3a5f1999
+          test "$(git rev-parse $tag^{commit})" = b9bf5a9da947846044b81135434d00f24f61cdd2
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          merge=$(git commit-tree imported^{tree} -p imported -p HEAD -m 'Import Agentoo source and documentation')
+          pkg=agentoo-0.1.0-rc.1.tar.gz
+          git archive --prefix=agentoo-0.1.0-rc.1/ "$tag" | gzip -n > "$pkg"
+          sha256sum "$pkg" > SHA256SUMS
+          git push --atomic origin "$merge:refs/heads/main" "refs/tags/$tag"
+          gh release create "$tag" "$pkg" SHA256SUMS --verify-tag --prerelease --title "Agentoo $tag" --notes 'Source-only release candidate for x86-64 BIOS VMs. Identity, notes and workspace persist across boots. The candidate passed 43 VM checks. Native Windows validation is pending. No bundled AI model, guest networking or ISO. See the [release notes](https://github.com/aartea/agentoo/blob/main/docs/releases/v0.1.0-rc.1.md) and [build instructions](https://github.com/aartea/agentoo#build).'
