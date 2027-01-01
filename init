@@ -1,0 +1,24 @@
+#!/bin/bash
+export PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fail(){ echo "Agentoo stopped: $*" >/dev/console; while :; do sleep 60; done; }
+mount -t proc proc /proc || fail proc
+mount -t sysfs sysfs /sys || fail sys
+mount -t devtmpfs devtmpfs /dev || fail dev
+mkdir -p /dev/pts /agent /run /tmp
+mount -t devpts devpts /dev/pts
+chmod 1777 /tmp
+for m in virtio_pci virtio_blk ext4; do modprobe "$m" || echo "Check built-in $m"; done
+for i in {1..20}; do [[ -b /dev/vda ]] && break; sleep .25; done
+[[ -b /dev/vda ]] || fail 'Attach state.img as virtio disk'
+[[ $(blkid -s LABEL -o value /dev/vda) == AGENTOO ]] || fail 'Wrong volume label'
+mount -t ext4 -o nodev,nosuid,noexec /dev/vda /agent || fail 'Cannot mount state'
+[[ -d /agent/home && ! -L /agent/home ]] || fail 'Invalid home'
+chown agent:agent /agent/home || fail ownership
+mount --bind /agent/home /home/agent || fail home
+echo 'Agentoo Mini | agentctl init Atlas | exit to power off'
+setsid -w -c runuser -u agent -- env -i HOME=/home/agent USER=agent PATH="$PATH" TERM=linux /bin/bash --noprofile --norc -ic 'cd && agentctl status && exec bash --noprofile --norc -i' </dev/tty1 >/dev/tty1 2>&1
+sync
+umount /home/agent && umount /agent || fail 'Disk busy'
+echo 1 >/proc/sys/kernel/sysrq
+echo o >/proc/sysrq-trigger
+fail 'Disk unmounted. Close VM.'

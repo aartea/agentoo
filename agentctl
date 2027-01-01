@@ -1,0 +1,27 @@
+#!/bin/bash
+set -eu
+umask 077
+die(){ echo "$*" >&2; exit 1; }
+(( EUID != 0 )) || die 'Run as an ordinary user'
+base=${AGENTOO_DEV_DIR:-/home/agent}
+if [[ -z ${AGENTOO_DEV_DIR:-} ]]; then
+  mountpoint -q /home/agent || die 'Missing agent disk'
+fi
+[[ -d $base && -w $base ]] || die 'Storage unavailable'
+cd "$base"
+case ${1:-status} in
+ init)
+   [[ ${2:-} =~ ^[A-Za-z][A-Za-z0-9_-]{0,31}$ ]] || die 'Usage: agentctl init NAME'
+   mkdir -p projects
+   (set -C; echo "$2" > identity) || die 'Identity exists'
+   ;;
+ status)
+   printf 'Agentoo 0.1.0-dev | storage %s | user %s\n' "$PWD" "$(id -un)"
+   if [[ -f identity ]]; then cat identity; else echo 'Uninitialized'; fi ;;
+ remember)
+   [[ -s identity && -n ${2:-} ]] || die 'Initialize first and supply a quoted note'
+   printf '%s\t%s\n' "$(date -u +%FT%TZ)" "$2" >> notes ;;
+ recall) if [[ -f notes ]]; then cat notes; fi ;;
+ shell) cd projects; exec /bin/bash --noprofile --norc -i ;;
+ *) die 'Commands: init NAME | status | remember NOTE | recall | shell' ;;
+esac
