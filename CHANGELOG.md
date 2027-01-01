@@ -27,6 +27,8 @@ First successful Gentoo boot, 2027-01-01. The `agentctl` commands are unchanged.
 - A note containing a newline could forge another record; control characters reached the
   terminal on recall. Both are now refused. Notes are limited to 4096 bytes.
 - Notes are flushed to disk before `agentctl remember` returns.
+- `/dev/fd`, `/dev/stdin`, `/dev/stdout` and `/dev/stderr` were missing, which broke Portage and
+  bash process substitution.
 - Ctrl-Alt-Del could reboot without unmounting the state disk.
 
 ### Security

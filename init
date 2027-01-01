@@ -15,6 +15,9 @@ echo 1 >/proc/sys/kernel/modules_disabled 2>/dev/null  # one-way: no more kernel
 mkdir -p /dev/pts /dev/shm "$state" /home/agent
 mount -t devpts -o nosuid,noexec,gid=5,mode=620,ptmxmode=666 devpts /dev/pts || fail 'Cannot mount devpts'
 mount -t tmpfs -o nosuid,nodev,mode=1777 shm /dev/shm || fail 'Cannot mount /dev/shm'
+# udev or OpenRC would normally make these; Portage refuses to run without them.
+ln -sn /proc/self/fd /dev/fd
+for i in 0:stdin 1:stdout 2:stderr; do ln -s "/proc/self/fd/${i%:*}" "/dev/${i#*:}"; done
 chmod 1777 /tmp
 
 # Accept exactly one virtio disk labelled AGENTOO. Nothing is written before this.
