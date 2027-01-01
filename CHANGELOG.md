@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.1.0-dev (unreleased)
+
+First successful Gentoo boot, 2027-01-01. The `agentctl` commands are unchanged.
+
+### Added
+- `fetch.sh` and `inputs.lock`: pinned upstream inputs, verified by signature and checksum.
+- `tests/boot.py`: automated milestone test in QEMU. `tests/image.py`: proves the root is
+  upstream Stage 3 plus the documented changes.
+- Serial console boot entry and `vm.sh serial`.
+- File system check before mounting the state disk.
+- `/etc/agentoo-release`: source revision, kernel and input checksums inside the image.
+
+### Changed
+- Root is SquashFS with a RAM overlay, not a whole Stage 3 in the initramfs. The VM needs
+  2 GiB instead of 8 GiB.
+- `build.py` replaces `build.sh`. It runs unprivileged on any Linux, never unpacks the root on
+  the host and never runs anything from it. Output is reproducible.
+- The kernel comes from Gentoo's signed install CD, not from the build machine.
+- The session drops privilege with coreutils `chroot --userspec`, not `runuser` and PAM.
+
+### Fixed
+- The agent had no fixed user id, so a rebuild could have changed who owns the state disk.
+- A background job left running blocked the unmount and hung shutdown.
+- An interrupted `agentctl init` left an empty identity that could never be initialized.
+- A note containing a newline could forge another record; control characters reached the
+  terminal on recall. Both are now refused. Notes are limited to 4096 bytes.
+- Notes are flushed to disk before `agentctl remember` returns.
+- Ctrl-Alt-Del could reboot without unmounting the state disk.
+
+### Security
+- Every mount is nosuid, and kernel module loading is locked before the session starts.

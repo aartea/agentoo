@@ -1,32 +1,59 @@
-# Agentoo Mini • 0.1.0-dev
+# Agentoo Mini 0.1.0-dev
 
-An independent Gentoo experiment for a disposable, offline x86-64 VM. The prototype loads a full Stage 3 into RAM through a gzip initramfs. A small Bash PID 1 mounts one dedicated ext4 disk and opens an ordinary local account. Only the home directory is backed by that disk. Notes are plaintext. No AI inference, isolation for untrusted code, networking, or daemon is included. Use only trusted images in a throwaway VM. The volume label is a convenience check, not authentication.
+An experimental Gentoo-based operating system for AI agents. The system is disposable: it
+runs from a read-only CD with a RAM overlay and forgets everything at power-off. The agent's
+identity, memory and workspace live on one separate disk and survive.
 
-## Try the CLI on Linux without building
-Run as a normal user in the extracted directory. If ZIP permissions were lost, run chmod +x agentctl first.
+The root filesystem is the official Gentoo Stage 3 with one account and three files added.
+The kernel and modules come from the official Gentoo install CD.
 
-    bash test.sh
-    export AGENTOO_DEV_DIR="$(mktemp -d)"
-    ./agentctl init Atlas
-    ./agentctl remember "My first project is Agentoo"
-    ./agentctl recall
-    ./agentctl status
+It runs offline in an x86-64 BIOS virtual machine. It includes no AI model, network or
+daemons, and **is not a sandbox for untrusted code**. Notes are plaintext.
 
-The override is for local testing. Unset it before using a mounted VM home. Use agentctl shell after init to work inside projects.
+## Build
 
-## Experimental ISO recipe • unverified
+On Linux as an ordinary user, with the tools in [DEPENDENCIES.md](DEPENDENCIES.md), about
+5 GB free and network access for the first step:
 
-Use a disposable amd64 Gentoo builder with at least 15 GiB free. Supply a verified amd64 glibc OpenRC Stage 3 tarball from https://www.gentoo.org/downloads/ and a matching kernel and modules from the builder. Verify Gentoo signatures before running any chroot. Use a generic distribution kernel with gzip initramfs, devtmpfs, VGA console, virtio PCI/block, ext4 and Magic SysRq support. Install GNU tar, gzip, cpio, kmod, GRUB with i386-pc support and xorriso. Run from this directory as root on the builder, adjusting paths for the running kernel.
+    bash fetch.sh      # download and verify the Gentoo inputs pinned in inputs.lock
+    ./build.py         # write agentoo.iso
 
-    bash build.sh /path/to/stage3.tar.xz "/boot/vmlinuz-$(uname -r)" "$(uname -r)"
+The same commit, inputs and tool versions give an identical ISO. Gentoo removes old weekly
+releases from its mirrors, so **keep `inputs/cache/`** if you need to rebuild later, or move to
+the current release with `bash fetch.sh --update` and commit the new `inputs.lock`.
 
-Transfer agentoo.iso to the source directory on a graphical Linux host with QEMU x86, GNU coreutils and e2fsprogs. As a normal user run
+## Run
 
-    bash vm.sh create
-    bash vm.sh
+    bash vm.sh create  # once; refuses to replace an existing state.img
+    bash vm.sh         # in a window, or "bash vm.sh serial" in this terminal (then press s)
 
-Create once. The helper formats a fresh sparse file inside a private temporary folder and refuses to replace state.img. No physical disk is needed. Type exit from the main guest shell for clean shutdown. Run bash vm.sh again with the same disk. See CLAUDE.md for the acceptance test.
+In the guest:
 
-## Evidence
+    agentctl init Atlas
+    agentctl remember "My first project is Agentoo"
+    agentctl recall
+    agentctl status
+    agentctl shell     # a shell in ~/projects
 
-Bash syntax checks and test.sh passed on Debian as an ordinary user. Directory tests only exercise independent CLI processes. ISO generation, kernel boot, guest login, actual persistence and shutdown remain unverified. The full Stage 3 and modules may require more RAM. This is a validation build before trimming the system or adopting Catalyst, OpenRC startup and SquashFS.
+Type `exit` to unmount the disk and power off. Only `/home/agent` persists.
+
+## Test
+
+    bash test.sh       # agentctl alone, no VM; run as an ordinary user
+    tests/image.py     # the ISO's root is upstream Stage 3 plus only the documented changes
+    tests/boot.py      # the v0.1.0 milestone in QEMU, 2 to 3 minutes without KVM
+
+To try `agentctl` without a VM, point `AGENTOO_DEV_DIR` at an empty directory.
+
+## Layout
+
+| File | Role |
+| --- | --- |
+| `fetch.sh`, `inputs.lock` | Download and verify pinned upstream inputs |
+| `build.py` | Assemble the ISO |
+| `initramfs-init` | Stage 1: load modules, mount CD root and RAM overlay |
+| `init` | Stage 2, PID 1: attach state disk, run the session, power off |
+| `agentctl` | The agent's identity and memory |
+| `vm.sh` | Create the state disk and run QEMU |
+
+[docs/DECISIONS.md](docs/DECISIONS.md) explains the design and its limits.

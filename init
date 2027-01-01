@@ -1,24 +1,75 @@
 #!/bin/bash
-export PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
-fail(){ echo "Agentoo stopped: $*" >/dev/console; while :; do sleep 60; done; }
-mount -t proc proc /proc || fail proc
-mount -t sysfs sysfs /sys || fail sys
-mount -t devtmpfs devtmpfs /dev || fail dev
-mkdir -p /dev/pts /agent /run /tmp
-mount -t devpts devpts /dev/pts
+# Stage 2, PID 1 of the running system. initramfs-init has already mounted the
+# read-only root with a RAM overlay and loaded every module that will be needed.
+# This attaches the state disk, runs one unprivileged session, and powers off.
+export PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin LC_ALL=C
+state=/run/agentoo/state
+fail(){
+  printf '\nAgentoo stopped: %s\nClose the VM.\n' "$*"
+  while :; do sleep 3600; done
+}
+
+echo agentoo >/proc/sys/kernel/hostname
+echo 0 >/proc/sys/kernel/ctrl-alt-del      # no instant reboot that skips the unmount
+echo 1 >/proc/sys/kernel/modules_disabled 2>/dev/null  # one-way: no more kernel code
+mkdir -p /dev/pts /dev/shm "$state" /home/agent
+mount -t devpts -o nosuid,noexec,gid=5,mode=620,ptmxmode=666 devpts /dev/pts || fail 'Cannot mount devpts'
+mount -t tmpfs -o nosuid,nodev,mode=1777 shm /dev/shm || fail 'Cannot mount /dev/shm'
 chmod 1777 /tmp
-for m in virtio_pci virtio_blk ext4; do modprobe "$m" || echo "Check built-in $m"; done
-for i in {1..20}; do [[ -b /dev/vda ]] && break; sleep .25; done
-[[ -b /dev/vda ]] || fail 'Attach state.img as virtio disk'
-[[ $(blkid -s LABEL -o value /dev/vda) == AGENTOO ]] || fail 'Wrong volume label'
-mount -t ext4 -o nodev,nosuid,noexec /dev/vda /agent || fail 'Cannot mount state'
-[[ -d /agent/home && ! -L /agent/home ]] || fail 'Invalid home'
-chown agent:agent /agent/home || fail ownership
-mount --bind /agent/home /home/agent || fail home
-echo 'Agentoo Mini | agentctl init Atlas | exit to power off'
-setsid -w -c runuser -u agent -- env -i HOME=/home/agent USER=agent PATH="$PATH" TERM=linux /bin/bash --noprofile --norc -ic 'cd && agentctl status && exec bash --noprofile --norc -i' </dev/tty1 >/dev/tty1 2>&1
+
+# Accept exactly one virtio disk labelled AGENTOO. Nothing is written before this.
+shopt -s nullglob
+for ((i = 0; i < 20; i++)); do
+  disks=(/dev/vd[a-z]); match=()
+  for d in "${disks[@]}"; do
+    if [[ $(blkid -p -s LABEL -o value "$d") == AGENTOO ]]; then match+=("$d"); fi
+  done
+  (( ${#match[@]} )) && break
+  sleep .25
+done
+(( ${#disks[@]} ))      || fail 'No state disk. Attach state.img as a virtio disk'
+(( ${#match[@]} ))      || fail 'Wrong volume label. No attached disk is labelled AGENTOO'
+(( ${#match[@]} == 1 )) || fail 'More than one disk is labelled AGENTOO'
+disk=${match[0]}
+[[ $(blkid -p -s TYPE -o value "$disk") == ext4 ]] || fail 'State disk is not ext4'
+
+# Repair what is safe to repair after a power cut; refuse anything worse.
+e2fsck -p "$disk"; rc=$?
+(( rc <= 1 )) || fail "State disk needs manual repair (e2fsck exit $rc)"
+mount -t ext4 -o nodev,nosuid,noexec,errors=remount-ro "$disk" "$state" || fail 'Cannot mount state disk'
+[[ ! -L $state/home ]] || fail 'Invalid home on state disk'
+if ! { mkdir -p "$state/home" && chown agent:agent "$state/home" && chmod 700 "$state/home"; }; then
+  fail 'Cannot prepare home'
+fi
+mount --bind "$state/home" /home/agent || fail 'Cannot mount home'
+
+# The last console= on the kernel command line owns /dev/console.
+read -ra consoles </sys/class/tty/console/active
+tty=${consoles[-1]}; term=vt100
+if [[ $tty == tty0 ]]; then tty=tty1 term=linux; fi
+chown agent "/dev/$tty"; chmod 600 "/dev/$tty"
+
+echo 'Agentoo Mini | agentctl init NAME | exit to power off'
+# chroot(1) from coreutils drops uid, gid and groups with no PAM and no USE-dependent
+# tool (setpriv needs USE=caps, runuser needs USE=pam). Every mount is nosuid, so
+# neither setuid bits nor file capabilities can restore privilege.
+setsid -w -c chroot --userspec=1000:1000 --groups= / \
+  /usr/bin/env -i HOME=/home/agent USER=agent LOGNAME=agent SHELL=/bin/bash \
+  PATH=/usr/local/bin:/usr/bin:/bin TERM="$term" LANG=C.UTF-8 \
+  /bin/bash --noprofile --norc -c 'umask 077; cd; agentctl status; PS1="\\u@agentoo:\\w\\$ " exec bash --noprofile --norc -i' \
+  <"/dev/$tty" >"/dev/$tty" 2>&1
+
+# Background jobs would keep the disk busy. From PID 1, -1 means everything else.
+kill -TERM -1 2>/dev/null; sleep .5; kill -KILL -1 2>/dev/null
 sync
-umount /home/agent && umount /agent || fail 'Disk busy'
+for ((i = 0; i < 20; i++)); do
+  mountpoint -q /home/agent && umount /home/agent
+  if umount "$state"; then clean=1; break; fi
+  sleep .25
+done 2>/dev/null
+[[ ${clean:-} ]] || { mount -o remount,ro "$state"; fail 'State disk busy; it was synced but not unmounted'; }
+echo 'State disk unmounted cleanly. Powering off.'
 echo 1 >/proc/sys/kernel/sysrq
 echo o >/proc/sysrq-trigger
-fail 'Disk unmounted. Close VM.'
+sleep 10
+fail 'Power off failed, but the state disk is safely unmounted'

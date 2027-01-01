@@ -1,3 +1,5 @@
 *.img
 *.iso
 .new.*
+/inputs/
+__pycache__/
