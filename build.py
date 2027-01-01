@@ -21,7 +21,7 @@ MODULES = ["virtio_pci", "virtio_blk", "ext4", "ata_piix", "ahci", "sr_mod",
            "isofs", "loop", "squashfs", "overlay"]
 INITRAMFS_TOOLS = ["bash", "mount", "mkdir", "sleep", "blkid", "modprobe", "switch_root"]
 ROOT_TOOLS = ["bash", "env", "chroot", "setsid", "blkid", "e2fsck", "mount", "umount",
-              "mountpoint", "chown", "chmod", "mkdir", "sleep", "sync", "python3"]
+              "mountpoint", "chown", "chmod", "mkdir", "sleep", "sync", "python3", "cmp", "blockdev", "mkfs.ext4"]
 BINDIRS = ["usr/bin", "bin", "usr/sbin", "sbin"]
 LIBDIRS = ["lib64", "usr/lib64", "lib", "usr/lib"]
 
@@ -343,7 +343,7 @@ def main():
             tool = {".xz": "xz", ".zst": "zstd", ".gz": "gzip"}.get(stage3.suffix)
             run(tool or die(f"unsupported compression {stage3.suffix}"), "-dc", stage3, stdout=f)
         root = Root(plain)
-        title = f"Agentoo Mini {version}"
+        title = f"Agentoo {version}"
         if "etc/gentoo-release" not in root.index:
             die("root filesystem is not Gentoo")
         for name in ROOT_TOOLS:

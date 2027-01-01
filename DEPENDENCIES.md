@@ -33,3 +33,5 @@ The tested versions are Ubuntu 24.04's. The Gentoo atoms are untested as a build
       binutils gzip xz-utils zstd curl gnupg qemu-system-x86 e2fsprogs
 
 Different tool versions may produce a different, equally valid ISO checksum.
+
+On Windows, running a finished ISO needs only QEMU and the PowerShell that comes with Windows.

@@ -1,11 +1,14 @@
 # Changelog
 
-## 0.1.0-dev (unreleased)
+## 0.1.0-rc.1 (2027-01-01)
 
-First successful Gentoo boot, 2027-01-01. The `agentctl` commands are unchanged;
-`status` also prints the agent's id.
+First successful Gentoo boot. Changes are from the 0.1.0-dev prototype, which had never been booted.
+The `agentctl` commands are unchanged; `status` also prints the agent's id.
 
 ### Added
+- `agentoo.ps1` and `docs/WINDOWS.md`: run and validate Agentoo on Windows.
+- The guest can format a new, empty state disk when the host marks it as one.
+- Architecture, roadmap and release notes in `docs/`.
 - Portable agent identity: a UUIDv4 in a versioned manifest, `identity.json`, with lineage
   fields for future cloning. Disks from the first prototype are upgraded at first boot and keep
   their name and memory. See `docs/IDENTITY.md`.

@@ -1,5 +1,7 @@
 # Design decisions
 
+Why things are as they are. [ARCHITECTURE.md](ARCHITECTURE.md) describes what they are.
+
 **Two stages, no OpenRC yet.** PID 1 is a short script because 0.1.0 has one session and no
 services. OpenRC is present and untouched in the image. Move to it with the first real service
 (networking or an agent daemon), not before; do not grow `init` into a service manager.
@@ -24,8 +26,10 @@ needs `USE=pam`. coreutils is always there.
 **The label is not authentication.** Anyone who can write the disk file can change the agent's
 identity and memory. There is no encryption or integrity protection.
 
-**Portable identity.** Identity, persistent state and the operating environment are managed
-independently. See [IDENTITY.md](IDENTITY.md).
+**Guest-made state disks.** Windows cannot make ext4. Shipping a ready-made disk image would put a
+binary in every release and give every agent's disk the same filesystem UUID. Formatting whichever
+blank disk appears would be dangerous. So the host must mark the disk by serial number, and the
+guest still checks that it is empty.
 
 **Execution profiles.** 0.1.0 has one profile, *standard*: the workspace is mounted
 `nodev,nosuid,noexec`. Programs there do not run directly, though `bash script` still does, so

@@ -23,7 +23,14 @@ it contains GPL and LGPL binaries. Still to do before the first public image:
 - [ ] Provide the corresponding source for the exact kernel, GRUB and Stage 3 packages, or a
   valid written offer. Gentoo's mirrors drop old files, so do not rely on linking to them.
 - [ ] Include the full license texts. Stage 3 ships only some of them.
-- [ ] Review Gentoo's [name and logo guidelines](https://www.gentoo.org/inside-gentoo/foundation/name-logo-guidelines.html)
-  for the use of "Gentoo", and of the similar name "Agentoo".
 
-This is an engineering checklist, not legal advice.
+## Names
+
+Gentoo is a trademark of the Gentoo Foundation, Inc. and of Förderverein Gentoo e.V. Agentoo is an
+independent project, not affiliated with or endorsed by either, or by the Gentoo project. "Agentoo"
+is a working name pending trademark review against Gentoo's
+[name and logo guidelines](https://www.gentoo.org/inside-gentoo/foundation/name-logo-guidelines.html).
+
+Other names belong to their owners.
+
+This file is engineering documentation, not legal advice.

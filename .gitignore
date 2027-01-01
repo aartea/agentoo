@@ -1,5 +1,10 @@
-*.img
-*.iso
-.new.*
+# Build inputs and outputs, VM disks and logs. None of these belong in the source repository.
 /inputs/
+*.iso
+*.img
+*.squashfs
+*.log
+state.lock
+SHA256SUMS
+.new.*
 __pycache__/

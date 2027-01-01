@@ -1,0 +1,2 @@
+# Shell and Python scripts break with Windows line endings. PowerShell accepts either.
+* text=auto eol=lf

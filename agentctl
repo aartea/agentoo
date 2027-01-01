@@ -4,7 +4,7 @@
 """The agent's identity and memory. The identity format is specified in docs/IDENTITY.md."""
 import datetime, fcntl, json, os, pwd, re, signal, sys, tempfile, unicodedata, uuid
 
-VERSION = "0.1.0-dev"
+VERSION = "0.1.0-rc.1"
 SCHEMA = 1
 HOME = "/home/agent"
 MANIFEST = "identity.json"

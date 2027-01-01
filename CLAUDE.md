@@ -1,12 +1,12 @@
-# Claude Code — Agentoo Mini engineering handoff
+# Working on Agentoo with Claude Code
 
-Aaron Artea owns direction. Work directly in this tree. Read README.md and docs/DECISIONS.md, and inspect the scripts, before changing anything. Keep the `agentctl` CLI stable. Never format a host device or replace existing state; tests create their own file-backed disks. Do not publish or push. Record user-visible changes in CHANGELOG.md.
+Aaron Artea owns direction. Work directly in this tree. Read README.md, docs/ARCHITECTURE.md and docs/DECISIONS.md, and inspect the scripts, before changing anything. Keep the `agentctl` CLI stable. Never format a host device or replace existing state; tests create their own file-backed disks. Do not publish or push. Record user-visible changes in CHANGELOG.md.
 
 Before committing, run as an ordinary user: `bash test.sh`, and after any change to the image, `./build.py`, `tests/image.py` and `tests/boot.py`. Keep model providers, GPU support, network services and autonomous execution out of 0.1.0.
 
 ## Principle
 
-Identity, persistent state and the operating environment are independently managed components. Keep the identity portable: read docs/IDENTITY.md before touching anything that reads or writes it. Document future capabilities rather than building them early.
+An agent's identity, persistent state, execution permissions and operating environment are independently managed. Never read permissions from the state disk or the identity. Keep the identity portable: read docs/IDENTITY.md before touching anything that reads or writes it. Document future capabilities in docs/ROADMAP.md rather than building them early. No networking before authenticated identity and duplicate detection. Never commit ISOs, disks or build artifacts.
 
 ## First milestone: met 2027-01-01
 

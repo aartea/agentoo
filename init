@@ -24,8 +24,29 @@ ln -sn /proc/self/fd /dev/fd
 for i in 0:stdin 1:stdout 2:stderr; do ln -s "/proc/self/fd/${i%:*}" "/dev/${i#*:}"; done
 chmod 1777 /tmp
 
-# Accept exactly one virtio disk labelled AGENTOO. Nothing is written before this.
 shopt -s nullglob
+power_off(){
+  echo "$1 Powering off."
+  echo 1 >/proc/sys/kernel/sysrq
+  echo o >/proc/sysrq-trigger
+  sleep 10
+  fail 'Power off failed, but it is safe to close the VM'
+}
+
+# The host asks for a new state disk by giving the only attached disk this serial number,
+# so hosts without ext4 tools can make one. Every byte must be zero. Then power off.
+new=(/sys/block/vd[a-z])
+if (( ${#new[@]} )) && grep -qsx AGENTOO-NEW /sys/block/vd[a-z]/serial; then
+  (( ${#new[@]} == 1 )) || fail 'To create a state disk, attach only that disk'
+  disk=/dev/${new[0]##*/}
+  echo 'Creating a state disk. Checking that the disk is empty...'
+  cmp -s -n "$(blockdev --getsize64 "$disk")" "$disk" /dev/zero || fail 'Disk is not empty. Refusing to format it'
+  mkfs.ext4 -q -L AGENTOO -E root_owner=0:0 "$disk" || fail 'Cannot format the state disk'
+  sync
+  power_off 'State disk created.'
+fi
+
+# Otherwise accept exactly one virtio disk labelled AGENTOO. Nothing is written before this.
 for ((i = 0; i < 20; i++)); do
   disks=(/dev/vd[a-z]); match=()
   for d in "${disks[@]}"; do
@@ -56,7 +77,7 @@ tty=${consoles[-1]}; term=vt100
 if [[ $tty == tty0 ]]; then tty=tty1 term=linux; fi
 chown agent "/dev/$tty"; chmod 600 "/dev/$tty"
 
-echo 'Agentoo Mini | agentctl init NAME | exit to power off'
+echo 'Agentoo | agentctl init NAME | exit to power off'
 # chroot(1) from coreutils drops uid, gid and groups with no PAM and no USE-dependent
 # tool (setpriv needs USE=caps, runuser needs USE=pam). Every mount is nosuid, so
 # neither setuid bits nor file capabilities can restore privilege.
@@ -75,8 +96,4 @@ for ((i = 0; i < 20; i++)); do
   sleep .25
 done 2>/dev/null
 [[ ${clean:-} ]] || { mount -o remount,ro "$state"; fail 'State disk busy; it was synced but not unmounted'; }
-echo 'State disk unmounted cleanly. Powering off.'
-echo 1 >/proc/sys/kernel/sysrq
-echo o >/proc/sysrq-trigger
-sleep 10
-fail 'Power off failed, but the state disk is safely unmounted'
+power_off 'State disk unmounted cleanly.'

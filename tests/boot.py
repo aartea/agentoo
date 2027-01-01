@@ -94,7 +94,8 @@ def main():
     vms = []
 
     def boot(name, disks=None):
-        """disks=None uses vm.sh exactly as a person would; otherwise attach these files."""
+        """disks=None uses vm.sh exactly as a person would; otherwise attach these files.
+        A "+" before a name marks it as a new disk to format."""
         if disks is None:
             cmd = ["bash", "vm.sh", "serial"]
         else:
@@ -102,8 +103,9 @@ def main():
                    "-cdrom", "agentoo.iso", "-display", "none", "-serial", "mon:stdio"]
             if os.access("/dev/kvm", os.R_OK | os.W_OK):
                 cmd += ["-accel", "kvm", "-cpu", "host"]
-            for f in disks:
-                cmd += ["-drive", f"file={f},format=raw,if=virtio"]
+            for i, f in enumerate(disks):
+                cmd += ["-drive", f"file={f.lstrip('+')},format=raw,if=none,id=d{i}",
+                        "-device", f"virtio-blk-pci,drive=d{i}" + (",serial=AGENTOO-NEW" if f[0] == "+" else "")]
         print(f"---- {name}", flush=True)
         vms.append(VM(cmd, d, logs / f"{name}.log"))
         return vms[-1]
@@ -117,13 +119,13 @@ def main():
         return name
 
     def refuses(name, disks, message):
-        before = [(d / f).read_bytes() for f in disks]
+        before = [(d / f.lstrip('+')).read_bytes() for f in disks]
         vm = boot(name, disks)
         vm.menu()
         vm.expect("Agentoo stopped: " + message)
         vm.kill()
         check(f"refused: {message}", True)
-        check("disks not written", before == [(d / f).read_bytes() for f in disks])
+        check("disks not written", before == [(d / f.lstrip('+')).read_bytes() for f in disks])
 
     try:
         subprocess.run(["bash", "vm.sh", "create"], cwd=d, check=True)
@@ -205,6 +207,24 @@ def main():
         refuses("wrong-label", [disk("wrong.img", "mkfs.ext4", "-q", "-L", "OTHER")], "Wrong volume label")
         refuses("blank-disk", [disk("blank.img")], "Wrong volume label")
         refuses("two-state-disks", [disk("a.img", *good), disk("b.img", *good)], "More than one disk")
+
+        # Creation by the guest, for hosts without ext4 tools.
+        disk("guest.img")
+        vm = boot("guest-creates-disk", ["+guest.img"])
+        vm.menu()
+        vm.expect("State disk created")
+        vm.p.wait(60)
+        vm = boot("guest-created-disk", ["guest.img"])
+        check("disk made by the guest works", "Uninitialized" in vm.login())
+        check("and takes an identity", vm.sh("agentctl init Atlas")[1] == 0)
+        vm.poweroff()
+        refuses("format-existing", ["+guest.img"], "Disk is not empty")
+        disk("last-byte.img")
+        with open(d / "last-byte.img", "r+b") as f:
+            f.seek(-1, os.SEEK_END)
+            f.write(b"x")
+        refuses("format-nonzero", ["+last-byte.img"], "Disk is not empty")
+        refuses("format-two-disks", ["+" + disk("c.img"), "guest.img"], "To create a state disk, attach only")
     except AssertionError as e:
         print(f"FAIL {e}\nlogs: {logs}", file=sys.stderr)
         sys.exit(1)
