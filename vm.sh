@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2027 Aaron Artea
 # vm.sh create   make state.img once; refuses to replace an existing one
 # vm.sh          boot in a window
 # vm.sh serial   boot in this terminal (Ctrl-A X kills the VM)

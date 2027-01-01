@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2027 Aaron Artea
 # Stage 1. Find the boot CD, stack a RAM overlay on its read-only root, and hand over.
 export PATH=/usr/bin:/usr/sbin:/bin:/sbin LC_ALL=C
 fail(){

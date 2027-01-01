@@ -24,15 +24,27 @@ needs `USE=pam`. coreutils is always there.
 **The label is not authentication.** Anyone who can write the disk file can change the agent's
 identity and memory. There is no encryption or integrity protection.
 
-## Open questions
+**Portable identity.** Identity, persistent state and the operating environment are managed
+independently. See [IDENTITY.md](IDENTITY.md).
 
-- **noexec on the workspace.** Kept from the handoff. An agent cannot run `./script` or a
-  compiled binary from `~/projects`, yet `bash script` still works, so it costs more than it
-  protects. Recommendation: drop it when agents start building software.
-- **Identity is only a name.** Two agents called Atlas cannot be told apart. Consider adding a
-  generated id before disks are shared, backed up or networked.
-- **State format version.** There is none. Add one before the first incompatible change.
-- **License.** The repository has none.
+**Execution profiles.** 0.1.0 has one profile, *standard*: the workspace is mounted
+`nodev,nosuid,noexec`. Programs there do not run directly, though `bash script` still does, so
+this is a guard against accidents rather than a barrier. A future *developer* profile would drop
+only `noexec`; `nodev` and `nosuid` stay in every profile. When it is built:
+
+- The profile belongs to the operating environment: a boot menu entry passing
+  `agentoo.profile=developer`. It must never be read from the state disk, which the agent can
+  write, or from the identity, which must not depend on how it is run.
+- An unknown profile stops the boot. No profile means standard.
+- `init` applies it in one place, `home_opts`.
+
+**agentctl is Python.** The manifest needs a real JSON parser. Stage 3 always includes Python,
+because Portage needs it. It runs isolated (`-I`), so files in the workspace cannot be imported.
+
+**State has no version number yet.** Its absence means format 1. Add one with the first
+incompatible change, separate from the identity's `schema_version`.
+
+**Apache License 2.0** for original code. See [THIRD_PARTY.md](../THIRD_PARTY.md) for the ISO.
 
 ## Known limits
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2027 Aaron Artea
 """Boot agentoo.iso in QEMU and check the v0.1.0 milestone. No network, no root needed.
 
 Every disk is a new file in a temporary directory. Usage: tests/boot.py [ISO] [--log DIR]
@@ -8,6 +10,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 TIMEOUT = int(os.environ.get("AGENTOO_TEST_TIMEOUT", "240"))  # software emulation is slow
+UUID4 = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 PROMPT = r"agent@agentoo:\S+\$ $"
 
 
@@ -151,6 +154,13 @@ def main():
                     "echo persistent > ~/projects/probe", "touch /tmp/ephemeral", "sync"):
             out, rc = vm.sh(cmd)
             check(cmd, rc == 0, out)
+        out, _ = vm.sh("agentctl status")
+        ident = re.search(rf"(?m)^id ({UUID4})$", out)
+        check("identity has a UUIDv4", ident is not None, out)
+        ident = ident[1]
+        out, rc = vm.sh("cd ~/projects; cp /bin/true t; ./t; r=$?; printf 'echo via bash' > s; bash s; rm t s; cd; (exit $r)")
+        check("standard profile: workspace programs do not execute directly",
+              rc == 126 and "Permission denied" in out and "via bash" in out, out)
         # A job still holding the home open must not prevent a clean unmount.
         vm.sh("(cd ~/projects; trap '' TERM HUP; exec sleep 9999 > held) & sleep 1")
         vm.poweroff()
@@ -160,7 +170,8 @@ def main():
         check("state disk is clean", fsck.returncode == 0, fsck.stdout)
 
         vm = boot("second-boot")
-        check("identity survived", re.search(r"(?m)^Atlas$", vm.login()) is not None)
+        seen = vm.login()
+        check("identity survived, name and id", "\nAtlas\n" in seen and f"\nid {ident}\n" in seen, seen)
         check("memory survived, exactly", re.fullmatch(
             r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\treboot probe 001\n",
             vm.sh("agentctl recall | sed 's/\\t/<TAB>/'")[0].replace("<TAB>", "\t")) is not None)
@@ -168,7 +179,7 @@ def main():
         check("system did not", vm.sh("test ! -e /tmp/ephemeral")[1] == 0)
         out, rc = vm.sh("agentctl init Other")
         check("second init refuses", rc != 0 and "Identity exists" in out, out)
-        check("identity still Atlas", vm.sh("cat ~/identity")[0] == "Atlas\n")
+        check("identity unchanged", f"Atlas\nid {ident}\n" in vm.sh("agentctl status")[0])
         vm.sh('agentctl remember "before power cut"')
         vm.kill()  # no sync, no shutdown
 
@@ -176,6 +187,17 @@ def main():
         vm.login()
         out, _ = vm.sh("agentctl recall")
         check("memory survives a power cut", "reboot probe 001" in out and "before power cut" in out, out)
+        # Turn the disk into one written by the first prototype, then reboot.
+        vm.sh("rm identity.json; echo Atlas > identity")
+        vm.poweroff()
+
+        vm = boot("legacy-disk")
+        seen = vm.login()
+        new = re.search(rf"(?m)^Atlas\nid ({UUID4})$", seen)
+        check("legacy identity upgraded at boot", new is not None and new[1] != ident, seen)
+        out, _ = vm.sh("grep origin identity.json; cat identity; agentctl recall")
+        check("origin recorded, old file and memory kept",
+              '"legacy"' in out and "\nAtlas\n" in out and "reboot probe 001" in out, out)
         vm.poweroff()
 
         good = ("mkfs.ext4", "-q", "-L", "AGENTOO")

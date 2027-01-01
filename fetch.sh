@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2027 Aaron Artea
 # Download the upstream inputs pinned in inputs.lock, verify them, and lay out inputs/.
 #   fetch.sh            use the pinned versions
 #   fetch.sh --update   pin Gentoo's current weekly release instead, then fetch it

@@ -2,9 +2,15 @@
 
 ## 0.1.0-dev (unreleased)
 
-First successful Gentoo boot, 2027-01-01. The `agentctl` commands are unchanged.
+First successful Gentoo boot, 2027-01-01. The `agentctl` commands are unchanged;
+`status` also prints the agent's id.
 
 ### Added
+- Portable agent identity: a UUIDv4 in a versioned manifest, `identity.json`, with lineage
+  fields for future cloning. Disks from the first prototype are upgraded at first boot and keep
+  their name and memory. See `docs/IDENTITY.md`.
+- Apache License 2.0, `NOTICE` and `THIRD_PARTY.md`. Each ISO carries a generated list of its
+  packages and their licenses in `/licenses`.
 - `fetch.sh` and `inputs.lock`: pinned upstream inputs, verified by signature and checksum.
 - `tests/boot.py`: automated milestone test in QEMU. `tests/image.py`: proves the root is
   upstream Stage 3 plus the documented changes.
@@ -13,6 +19,8 @@ First successful Gentoo boot, 2027-01-01. The `agentctl` commands are unchanged.
 - `/etc/agentoo-release`: source revision, kernel and input checksums inside the image.
 
 ### Changed
+- `agentctl` is now Python instead of Bash. Extra arguments are an error, so an unquoted note is
+  refused instead of saving only its first word.
 - Root is SquashFS with a RAM overlay, not a whole Stage 3 in the initramfs. The VM needs
   2 GiB instead of 8 GiB.
 - `build.py` replaces `build.sh`. It runs unprivileged on any Linux, never unpacks the root on

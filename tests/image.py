@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2027 Aaron Artea
 """Check that the ISO's root is the upstream Stage 3 plus only the documented changes.
 
 Compares type, mode, numeric owner, size and link target of every entry.

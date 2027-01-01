@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2027 Aaron Artea
 """Assemble agentoo.iso from a directory of inputs (default: inputs/, made by fetch.sh).
 
     stage3.tar.*        root filesystem
@@ -19,7 +21,7 @@ MODULES = ["virtio_pci", "virtio_blk", "ext4", "ata_piix", "ahci", "sr_mod",
            "isofs", "loop", "squashfs", "overlay"]
 INITRAMFS_TOOLS = ["bash", "mount", "mkdir", "sleep", "blkid", "modprobe", "switch_root"]
 ROOT_TOOLS = ["bash", "env", "chroot", "setsid", "blkid", "e2fsck", "mount", "umount",
-              "mountpoint", "chown", "chmod", "mkdir", "sleep", "flock", "sync", "mktemp"]
+              "mountpoint", "chown", "chmod", "mkdir", "sleep", "sync", "python3"]
 BINDIRS = ["usr/bin", "bin", "usr/sbin", "sbin"]
 LIBDIRS = ["lib64", "usr/lib64", "lib", "usr/lib"]
 
@@ -156,6 +158,15 @@ def additions(root, title, rev, release, digests):
     info = [title, f"source {rev}", f"kernel {release}"] + [f"{h}  {n}" for n, h in digests.items()]
     add["etc/agentoo-release"] = (0o644, 0, ("\n".join(info) + "\n").encode())
     return add
+
+
+def package_licenses(root):
+    """Name, version and declared license of every package, from Portage's own database."""
+    rows = [f"{m.name[11:-8]}\t{' '.join(root.read(m.name).decode().split())}\n"
+            for m in root.index.values() if re.fullmatch(r"var/db/pkg/[^/]+/[^/]+/LICENSE", m.name)]
+    if not rows:
+        die("no package database in the root filesystem")
+    return "package\tlicense\n" + "".join(sorted(rows))
 
 
 def elf_needs(data, tmp):
@@ -323,7 +334,7 @@ def main():
 
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH") or git("log", "-1", "--format=%ct") or 1767225600)
     os.environ["SOURCE_DATE_EPOCH"] = str(epoch)
-    version = re.search(r"^version=(\S+)$", (HERE / "agentctl").read_text(), re.M)[1]
+    version = re.search(r'^VERSION = "(\S+)"$', (HERE / "agentctl").read_text(), re.M)[1]
 
     with tempfile.TemporaryDirectory(prefix="agentoo.", dir=os.environ.get("TMPDIR", "/var/tmp")) as t:
         tmp = Path(t)
@@ -345,10 +356,15 @@ def main():
         rev = git("describe", "--always", "--dirty") or "unknown"
         write_squashfs(root, additions(root, title, rev, moddir.name, digests),
                        iso / "agentoo/root.squashfs", epoch)
+        (iso / "licenses").mkdir()
+        for f in ("LICENSE", "NOTICE", "THIRD_PARTY.md"):
+            shutil.copyfile(HERE / f, iso / "licenses" / f)
+        (iso / "licenses/packages.tsv").write_text(package_licenses(root))
         (iso / "boot/vmlinuz").write_bytes(kernel)
         (iso / "boot/initramfs").write_bytes(
             gzip.compress(cpio(initramfs_files(root, moddir, tmp)), 9, mtime=0))
-        sizes = {p.name: p.stat().st_size for p in iso.rglob("*") if p.is_file()}
+        sizes = {p.name: p.stat().st_size for p in iso.rglob("*")
+                 if p.is_file() and p.parent.name != "licenses"}
         write_iso(iso, title, args.grub_dir, epoch, tmp / "image.iso")
         shutil.copyfile(tmp / "image.iso", args.output)
 

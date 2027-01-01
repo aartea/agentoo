@@ -1,9 +1,13 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2027 Aaron Artea
 # Stage 2, PID 1 of the running system. initramfs-init has already mounted the
 # read-only root with a RAM overlay and loaded every module that will be needed.
 # This attaches the state disk, runs one unprivileged session, and powers off.
 export PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin LC_ALL=C
 state=/run/agentoo/state
+# The standard execution profile. Other profiles (docs/DECISIONS.md) would change only this.
+home_opts=nodev,nosuid,noexec
 fail(){
   printf '\nAgentoo stopped: %s\nClose the VM.\n' "$*"
   while :; do sleep 3600; done
@@ -39,7 +43,7 @@ disk=${match[0]}
 # Repair what is safe to repair after a power cut; refuse anything worse.
 e2fsck -p "$disk"; rc=$?
 (( rc <= 1 )) || fail "State disk needs manual repair (e2fsck exit $rc)"
-mount -t ext4 -o nodev,nosuid,noexec,errors=remount-ro "$disk" "$state" || fail 'Cannot mount state disk'
+mount -t ext4 -o "$home_opts,errors=remount-ro" "$disk" "$state" || fail 'Cannot mount state disk'
 [[ ! -L $state/home ]] || fail 'Invalid home on state disk'
 if ! { mkdir -p "$state/home" && chown agent:agent "$state/home" && chmod 700 "$state/home"; }; then
   fail 'Cannot prepare home'

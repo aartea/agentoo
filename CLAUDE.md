@@ -4,6 +4,10 @@ Aaron Artea owns direction. Work directly in this tree. Read README.md and docs/
 
 Before committing, run as an ordinary user: `bash test.sh`, and after any change to the image, `./build.py`, `tests/image.py` and `tests/boot.py`. Keep model providers, GPU support, network services and autonomous execution out of 0.1.0.
 
+## Principle
+
+Identity, persistent state and the operating environment are independently managed components. Keep the identity portable: read docs/IDENTITY.md before touching anything that reads or writes it. Document future capabilities rather than building them early.
+
 ## First milestone: met 2027-01-01
 
 `tests/boot.py` automates steps 1 to 4 below. Keep it passing.

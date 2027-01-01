@@ -1,44 +1,180 @@
-#!/bin/bash
-set -eu
-umask 077
-export LC_ALL=C
-version=0.1.0-dev
-die(){ echo "$*" >&2; exit 1; }
-(( EUID != 0 )) || die 'Run as an ordinary user'
-base=${AGENTOO_DEV_DIR:-/home/agent}
-if [[ -z ${AGENTOO_DEV_DIR:-} ]]; then
-  mountpoint -q /home/agent || die 'Missing agent disk'
-fi
-[[ -d $base && -w $base ]] || die 'Storage unavailable'
-cd "$base"
-case ${1:-status} in
- init)
-   [[ ${2:-} =~ ^[A-Za-z][A-Za-z0-9_-]{0,31}$ ]] || die 'Usage: agentctl init NAME'
-   [[ ! -e identity && ! -L identity ]] || die 'Identity exists'
-   mkdir -p projects
-   # Write and flush first, then link into place: an interrupted init leaves either
-   # no identity or a complete one, and ln never replaces an existing one.
-   tmp=$(mktemp .identity.XXXXXX)
-   trap 'rm -f -- "$tmp"' EXIT
-   echo "$2" > "$tmp"
-   sync "$tmp"
-   ln -T "$tmp" identity || die 'Identity not written'
-   sync . ;;
- status)
-   printf 'Agentoo %s | storage %s | user %s\n' "$version" "$PWD" "$(id -un)"
-   if [[ -s identity ]]; then cat identity; else echo 'Uninitialized'; fi ;;
- remember)
-   [[ -s identity && -n ${2:-} ]] || die 'Initialize first and supply a quoted note'
-   # One note is one line. Control characters could forge records or drive a terminal.
-   [[ ! $2 =~ [[:cntrl:]] ]] || die 'Notes must be a single line without control characters'
-   (( ${#2} <= 4096 )) || die 'Notes are limited to 4096 bytes'
-   exec 9>>notes
-   flock 9
-   # Terminate a record that a power cut left half-written.
-   if [[ -s notes && -n $(tail -c1 notes) ]]; then echo >&9; fi
-   printf '%s\t%s\n' "$(date -u +%FT%TZ)" "$2" >&9
-   sync notes . ;;
- recall) if [[ -f notes ]]; then cat notes; fi ;;
- shell) cd projects; exec /bin/bash --noprofile --norc -i ;;
- *) die 'Commands: init NAME | status | remember NOTE | recall | shell' ;;
-esac
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2027 Aaron Artea
+"""The agent's identity and memory. The identity format is specified in docs/IDENTITY.md."""
+import datetime, fcntl, json, os, pwd, re, signal, sys, tempfile, unicodedata, uuid
+
+VERSION = "0.1.0-dev"
+SCHEMA = 1
+HOME = "/home/agent"
+MANIFEST = "identity.json"
+LEGACY = "identity"  # before schema 1: a file holding only the name
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
+
+
+def die(msg):
+    sys.exit(msg)
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def sync_dir():
+    fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    os.fsync(fd)
+    os.close(fd)
+
+
+def is_uuid4(value):
+    try:
+        u = uuid.UUID(value)
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return str(u) == value and u.version == 4
+
+
+def parse(text):
+    """Validate a manifest. Unknown fields are allowed: newer tools may add them."""
+    try:
+        m = json.loads(text)
+    except ValueError:
+        die(f"{MANIFEST} is not valid JSON; restore it from a backup")
+    version = m.get("schema_version") if isinstance(m, dict) else None
+    if type(version) is int and version > SCHEMA:
+        die(f"{MANIFEST} uses schema {version}; this system supports up to {SCHEMA}")
+    lineage = m.get("lineage") if isinstance(m, dict) else None
+    if not (type(version) is int and version == SCHEMA
+            and is_uuid4(m.get("id"))
+            and isinstance(m.get("name"), str) and NAME.fullmatch(m["name"])
+            and isinstance(m.get("created_at"), str)
+            and isinstance(lineage, dict) and isinstance(lineage.get("origin"), str)
+            and "parent" in lineage
+            and (lineage["parent"] is None or is_uuid4(lineage["parent"]))):
+        die(f"{MANIFEST} is not a valid identity; restore it from a backup")
+    return m
+
+
+def write_manifest(name, origin):
+    """Mint a new identity. It appears complete or not at all, and never replaces one."""
+    m = {"schema_version": SCHEMA, "id": str(uuid.uuid4()), "name": name, "created_at": now(),
+         "lineage": {"origin": origin, "parent": None}}
+    fd, tmp = tempfile.mkstemp(prefix=".identity.", dir=".")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(m, f, indent=2)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.link(tmp, MANIFEST)
+    finally:
+        os.unlink(tmp)
+    sync_dir()
+    return m
+
+
+def load_identity():
+    """Return the manifest, or None. A legacy identity is given its manifest here, once."""
+    lock = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        if os.path.lexists(MANIFEST):
+            with open(MANIFEST, encoding="utf-8", errors="replace") as f:
+                return parse(f.read())
+        if not os.path.lexists(LEGACY):
+            return None
+        with open(LEGACY, encoding="utf-8", errors="replace") as f:
+            name = f.read().removesuffix("\n")
+        if not name:  # an interrupted init in the first prototype; it never had a name
+            return None
+        if not NAME.fullmatch(name):
+            die("Legacy identity file is damaged; not upgrading it")
+        # The old file stays, so an older image can still read this disk.
+        return write_manifest(name, "legacy")
+    finally:
+        os.close(lock)
+
+
+def init(name):
+    if not NAME.fullmatch(name):
+        die("Usage: agentctl init NAME")
+    if load_identity():
+        die("Identity exists")
+    os.makedirs("projects", exist_ok=True)
+    try:
+        write_manifest(name, "created")
+    except FileExistsError:
+        die("Identity exists")
+
+
+def status():
+    user = pwd.getpwuid(os.getuid()).pw_name
+    print(f"Agentoo {VERSION} | storage {os.getcwd()} | user {user}", flush=True)
+    m = load_identity()
+    print(f"{m['name']}\nid {m['id']}" if m else "Uninitialized")
+
+
+def remember(note):
+    if not note or not load_identity():
+        die("Initialize first and supply a quoted note")
+    # One note is one line. Control characters could forge records or drive a terminal.
+    if any(unicodedata.category(c) == "Cc" for c in note):
+        die("Notes must be a single line without control characters")
+    try:
+        data = note.encode()
+    except UnicodeEncodeError:
+        die("Notes must be valid UTF-8")
+    if len(data) > 4096:
+        die("Notes are limited to 4096 bytes")
+    with open("notes", "ab+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        torn = b""
+        if f.seek(0, os.SEEK_END):
+            f.seek(-1, os.SEEK_END)
+            torn = b"" if f.read(1) == b"\n" else b"\n"  # a power cut left half a record
+        f.write(torn + now().encode() + b"\t" + data + b"\n")
+        f.flush()
+        os.fsync(f.fileno())
+    sync_dir()
+
+
+def recall():
+    if os.path.exists("notes"):
+        with open("notes", "rb") as f:
+            sys.stdout.buffer.write(f.read())
+
+
+def shell():
+    os.chdir("projects")
+    os.execv("/bin/bash", ["bash", "--noprofile", "--norc", "-i"])
+
+
+COMMANDS = {"init": (init, 1), "status": (status, 0), "remember": (remember, 1),
+            "recall": (recall, 0), "shell": (shell, 0)}
+
+
+def main(argv):
+    os.umask(0o077)
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    if os.geteuid() == 0:
+        die("Run as an ordinary user")
+    base = os.environ.get("AGENTOO_DEV_DIR")
+    if not base:
+        base = HOME
+        if not os.path.ismount(HOME):
+            die("Missing agent disk")
+    if not (os.path.isdir(base) and os.access(base, os.W_OK)):
+        die("Storage unavailable")
+    os.chdir(base)
+    command, args = (argv or ["status"])[0], argv[1:]
+    if command not in COMMANDS or len(args) != COMMANDS[command][1]:
+        die('Commands: init NAME | status | remember "NOTE" | recall | shell')
+    COMMANDS[command][0](*args)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except OSError as e:
+        die(f"agentctl: {e}")

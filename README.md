@@ -41,7 +41,7 @@ Type `exit` to unmount the disk and power off. Only `/home/agent` persists.
 
     bash test.sh       # agentctl alone, no VM; run as an ordinary user
     tests/image.py     # the ISO's root is upstream Stage 3 plus only the documented changes
-    tests/boot.py      # the v0.1.0 milestone in QEMU, 2 to 3 minutes without KVM
+    tests/boot.py      # the v0.1.0 milestone in QEMU, about 3 minutes without KVM
 
 To try `agentctl` without a VM, point `AGENTOO_DEV_DIR` at an empty directory.
 
@@ -53,7 +53,13 @@ To try `agentctl` without a VM, point `AGENTOO_DEV_DIR` at an empty directory.
 | `build.py` | Assemble the ISO |
 | `initramfs-init` | Stage 1: load modules, mount CD root and RAM overlay |
 | `init` | Stage 2, PID 1: attach state disk, run the session, power off |
-| `agentctl` | The agent's identity and memory |
+| `agentctl` | The agent's identity and memory ([format](docs/IDENTITY.md)) |
 | `vm.sh` | Create the state disk and run QEMU |
 
 [docs/DECISIONS.md](docs/DECISIONS.md) explains the design and its limits.
+
+## License
+
+Copyright 2027 Aaron Artea. Agentoo's original source code is under the
+[Apache License 2.0](LICENSE). The ISO also contains third-party software under other licenses;
+read [THIRD_PARTY.md](THIRD_PARTY.md) before distributing one.
