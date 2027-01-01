@@ -1,17 +1,18 @@
 # Agentoo
 
-An experimental Gentoo-based operating system for AI agents. The system is disposable: it runs from
-a read-only CD with a RAM overlay and forgets everything at power-off. The agent's identity, memory
-and workspace live on one separate disk and survive.
+**An agent should outlive the machine it runs on.**
 
-**Status: v0.1.0-rc.1**, a release candidate ([release notes](docs/releases/v0.1.0-rc.1.md)). This is
-the foundation only. It has no AI model and no networking, runs in an x86-64 BIOS virtual machine,
-and **is not a sandbox for untrusted code**.
+Agentoo is an experimental Gentoo-based OS for studying what an agent needs to carry from one session to the next. Boot a fresh VM, give the agent a name, save a note and shut down. Boot again with the same state disk. The agent keeps its ID, notes and project files. The operating system starts clean.
 
-An agent's identity, persistent state, execution permissions and operating environment are managed
-independently. [Architecture](docs/ARCHITECTURE.md) explains how.
+[Philosophy](PHILOSOPHY.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Release notes](docs/releases/v0.1.0-rc.1.md)
 
-There is no ISO to download yet; build it as follows.
+## What you can test today
+
+**v0.1.0-rc.1** is a source-only prerelease for x86-64 BIOS VMs. The release candidate passed 43 VM checks in QEMU. Native Windows validation is still pending. The PowerShell launcher was tested on Linux.
+
+The guest runs from a read-only ISO with temporary changes in RAM. A separate disk stores `/home/agent`. There is no bundled AI model or guest networking. Use trusted workloads only. Notes are unencrypted, and copying a disk duplicates its identity.
+
+For the fastest local check, run `bash test.sh` as an ordinary Linux user. To reproduce the candidate build, check out `v0.1.0-rc.1` in a Git clone before following the steps below.
 
 ## Build
 
@@ -41,7 +42,7 @@ In the guest:
     agentctl status
     agentctl shell     # a shell in ~/projects
 
-Type `exit` to unmount the disk and power off. Only `/home/agent` persists.
+Type `exit` to unmount the disk and power off. Boot again with the same disk and run `agentctl status` and `agentctl recall` to verify that Atlas and the note survived. Only `/home/agent` persists.
 
 ## Test
 

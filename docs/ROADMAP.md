@@ -1,6 +1,6 @@
 # Roadmap
 
-Nothing here is implemented. Order matters: each stage rests on the one before it.
+The foundation is in release-candidate testing. Later stages describe planned work.
 
 ## v0.1.0: foundation
 
