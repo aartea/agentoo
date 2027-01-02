@@ -4,7 +4,7 @@
 
 Agentoo is an experimental Gentoo-based OS for studying what an agent needs to carry from one session to the next. Boot a fresh VM, give the agent a name, save a note and shut down. Boot again with the same state disk. The agent keeps its ID, notes and project files. The operating system starts clean.
 
-[Philosophy](PHILOSOPHY.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Release notes](docs/releases/v0.1.0-rc.1.md)
+[Philosophy](PHILOSOPHY.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Future projects & nice-to-haves](docs/FUTURE.md) · [Release notes](docs/releases/v0.1.0-rc.1.md)
 
 ## What you can test today
 
