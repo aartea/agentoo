@@ -1,5 +1,7 @@
 # Roadmap
 
+See [Future projects & nice-to-haves](FUTURE.md) for experiments without a target release.
+
 The foundation is in release-candidate testing. Later stages describe planned work.
 
 ## v0.1.0: foundation
